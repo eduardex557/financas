@@ -3377,10 +3377,7 @@ document.addEventListener('click',e=>{
   case 'del':{
    if(!confirm(delMsg(id)))break;
    const t=S.tx.find(x=>x.id===id),fut=recurFutureSiblings(t);
-   const delSeries=fut.length?confirm(`Há ${fut.length} próximo(s) lançamento(s) pendente(s) desta recorrência.
-
-OK = excluir este e os próximos pendentes
-Cancelar = excluir apenas este lançamento`):false;
+   const delSeries=fut.length?confirm(`Há ${fut.length} próximo(s) lançamento(s) pendente(s) desta recorrência.\n\nOK = excluir este e os próximos pendentes\nCancelar = excluir apenas este lançamento`):false;
    act(()=>deleteTx(id,delSeries));break;
   }
   case 'saveCfg':act(async()=>{
@@ -3402,13 +3399,7 @@ Cancelar = excluir apenas este lançamento`):false;
     lsDel('fin_brapi_try');S.settings={};await load();await seed();render();toast('Dados locais apagados');
    });break;
   }
-  case 'wipe':if(confirm('ATENÇÃO: Você está conectado à nuvem (Supabase).
-
-Esta ação vai apagar TODOS os dados deste navegador E TAMBÉM sobrescrever/zerar seus dados salvos na nuvem. Esta ação não pode ser desfeita.
-
-Se quiser limpar só este aparelho mantendo a nuvem intacta, clique em Cancelar e use "Limpar só este aparelho".
-
-Apagar aparelho + nuvem mesmo assim?'))act(async()=>{
+  case 'wipe':if(confirm('ATENÇÃO: Você está conectado à nuvem (Supabase).\n\nEsta ação vai apagar TODOS os dados deste navegador E TAMBÉM sobrescrever/zerar seus dados salvos na nuvem. Esta ação não pode ser desfeita.\n\nSe quiser limpar só este aparelho mantendo a nuvem intacta, clique em Cancelar e use "Limpar só este aparelho".\n\nApagar aparelho + nuvem mesmo assim?'))act(async()=>{
    if(SY.busy)throw new Error('Aguarde a sincronização atual terminar antes de apagar os dados');
    await DB.run(DB.ST,'readwrite',s=>{DB.ST.forEach(n=>s[n].clear())});
    lsDel('fin_brapi_try');S.settings={};await load();await seed();render();toast('Dados locais apagados (sincronizando nuvem…)');

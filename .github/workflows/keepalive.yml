@@ -1,0 +1,32 @@
+name: Manter Supabase ativo
+
+on:
+  schedule:
+    # Roda a cada 4 dias às 12:00 UTC (08:00 horário de MS)
+    - cron: '0 12 */4 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar banco Supabase (mantém projeto ativo sem expor dados)
+        run: |
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -H "apikey: sb_publishable_C3w99og5QvySmh4chT_C3g_0cdNw4_F" \
+            -H "Authorization: Bearer sb_publishable_C3w99og5QvySmh4chT_C3g_0cdNw4_F" \
+            "https://uhmyjmilknqcstbhfaeb.supabase.co/rest/v1/finance_backup?select=rev&limit=1")
+          echo "HTTP status: $STATUS"
+          if [ "$STATUS" -eq 0 ] || [ "$STATUS" -ge 500 ]; then
+            echo "Falha ao conectar no Supabase (HTTP $STATUS)"
+            exit 1
+          fi
+```[span_1](start_span)[span_1](end_span)
+
+### Passo a passo rápido na tela do seu print
+
+1. Use o botão **Copiar** no canto superior direito do bloco de código acima.
+2. Volte para o Safari, toque em cima de `Enter file contents here` (linha 1) até aparecer o cursor, toque novamente no cursor e escolha **Colar**.
+   * *Atenção à indentação:* confira se a primeira linha colou começando exatamente com `name: Manter Supabase ativo` (sem espaços sobrando antes do `name`).
+3. Toque no botão verde **Commit changes...** e confirme **Commit changes** na janela que abrir.
+4. Para testar na hora: no menu superior da página do repositório, toque em **More** → **Actions** → **Manter Supabase ativo** → **Run workflow** → **Run workflow** (em ~15 segundos deve ficar verde)[span_2](start_span)[span_2](end_span).

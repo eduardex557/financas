@@ -7,7 +7,8 @@
      Pendente: fluxo de caixa detalhado, contas/despesas fixas (a combinar) e Etapa 5 (relatórios). Schema v6, banco IndexedDB v3 (stores inalteradas; 'attachments' ganha ownerType/ownerId/hash/docType...).
  Etapa 5A concluída (Relatórios: filtros combináveis, 5 abas rd/fc/ct/pf/cg, gráficos SVG, CSV e impressão; reutiliza ctx/aggregate(X,keep)/cardStats/prodStats/loanState/s3Report; não altera registros). Próxima: Etapa 5B (NÃO iniciada).
  Etapa 5B concluída (auditoria: projeção do fluxo de caixa alinhada ao dashboard; erro de armazenamento cheio amigável em todas as ações; gráficos em 1 coluna no celular). Projeto completo; sem etapa pendente. Validado só em jsdom — recomenda-se uso real com backup .zip regular.
- Etapa 6 (nuvem): sincronização automática com Supabase (tabela finance_backup + bucket privado docs, RLS por usuário, login e-mail/senha, rev para conflito). IndexedDB continua como base local. -->
+ Etapa 6 (nuvem): sincronização automática com Supabase (tabela finance_backup + bucket privado docs, RLS por usuário, login e-mail/senha, rev para conflito). IndexedDB continua como base local.
+ Etapa 7 (investimentos): aba Investimentos (Renda Fixa/Caixinhas e Renda Variável, aporte/resgate com débito/crédito opcional na conta, atualização rápida em lote, gráfico de alocação, backup e nuvem). Schema v7, IndexedDB v4 (nova store: investments). -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -198,7 +199,7 @@ const ymOf=s=>String(s||'').slice(0,7);
 const shiftMonth=(key,n)=>{const [y,m]=key.split('-').map(Number);const d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`};
 const monthsBack=(key,n)=>Array.from({length:n},(_,i)=>shiftMonth(key,i-n+1));
 const mShort=k=>MESES[+k.slice(5)-1].slice(0,3);
-const IC={grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',flow:'<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',card:'<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/>',layers:'<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',bank:'<path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',clip:'<path d="M21 11l-9 9a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',moon:'<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>'};
+const IC={grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',flow:'<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',card:'<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/>',layers:'<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',bank:'<path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',clip:'<path d="M21 11l-9 9a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',moon:'<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>',trend:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'};
 const icon=n=>`<svg class="i" viewBox="0 0 24 24">${IC[n]}</svg>`;
 const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};
 
@@ -207,9 +208,9 @@ const toast=m=>{const t=document.createElement('div');t.className='toast';t.text
   - stores string  -> fn recebe a store;  stores array -> fn recebe {nome: store}.
   - fn pode retornar uma requisição (ou array de requisições); o resultado é entregue ao concluir a transação.
   - qualquer exceção ou abort desfaz tudo e rejeita a promessa. */
-const SCHEMA=6;
+const SCHEMA=7;
 const DB=(()=>{
- const ST=['settings','accounts','categories','transactions','cards','installments','financings','attachments','attachmentBlobs','products'];
+ const ST=['settings','accounts','categories','transactions','cards','installments','financings','attachments','attachmentBlobs','products','investments'];
  let db,mem=null;
  const toMem=()=>{mem=Object.fromEntries(ST.map(s=>[s,new Map()]))};
  const isReq=o=>!!o&&typeof o==='object'&&'onsuccess' in o;
@@ -238,7 +239,7 @@ const DB=(()=>{
  });
  const run=(s,m,f)=>{const p=run0(s,m,f);if(m==='readwrite')p.then(()=>{window.__dirty&&window.__dirty()},()=>{});return p};
  return{ST,run,
-  open:()=>new Promise(res=>{try{const r=indexedDB.open('financas-pessoais',3);
+  open:()=>new Promise(res=>{try{const r=indexedDB.open('financas-pessoais',4);
    r.onupgradeneeded=()=>ST.forEach(s=>{if(!r.result.objectStoreNames.contains(s))r.result.createObjectStore(s,{keyPath:'id'})});
    r.onsuccess=()=>{db=r.result;db.onversionchange=()=>db.close();res(true)};
    r.onerror=r.onblocked=()=>{toMem();res(false)}}catch(e){toMem();res(false)}}),
@@ -269,15 +270,15 @@ const DB=(()=>{
    installmentsTotal,interestTotal,impliedRate,status:'ativo'|'cancelado',canceledParcels?,log[],attachmentIds[]}
    transactions +: productId, kind ('entrada'|'parcela'), parcelNumber, parcelCount, originalAmount, adjustment, paySeq, payKind, payNotes */
 
-const S={settings:{},accts:[],cats:[],tx:[],cards:[],inst:[],fin:[],prod:[],att:[],ui4:{},ui3:{prodTab:'ativo',loanTab:'ativo',ltab:'resumo',vk:'p',view:null,lview:null},attN:0,month:today().slice(0,7),page:'home'};
+const S={settings:{},accts:[],cats:[],tx:[],cards:[],inst:[],fin:[],prod:[],inv:[],att:[],ui4:{},uiInv:{tab:'all',inst:'all',chart:'inst'},ui3:{prodTab:'ativo',loanTab:'ativo',ltab:'resumo',vk:'p',view:null,lview:null},attN:0,month:today().slice(0,7),page:'home'};
 const DEFAULT_CATS=[['Moradia','🏠','#2563eb'],['Alimentação','🍽️','#f59e0b'],['Transporte','🚗','#0ea5e9'],['Saúde','🩺','#e11d48'],['Educação','🎓','#7c3aed'],['Lazer','🎬','#ec4899'],['Compras','🛍️','#14b8a6'],['Assinaturas','📺','#8b5cf6'],['Impostos e taxas','🧾','#64748b'],['Financiamentos','🏦','#1e3a8a'],['Outros','📦','#94a3b8']];
 const REC_CATS=[['Salário','💼','#16a34a'],['Rendimentos','📈','#22c55e'],['Outras receitas','💵','#84cc16']];
 const defaultCats=()=>[...DEFAULT_CATS.map(c=>['despesa',c]),...REC_CATS.map(c=>['receita',c])].map(([k,c])=>({id:'cat_'+c[0].toLowerCase().normalize('NFD').replace(/[^a-z]/g,''),name:c[0],kind:k,emoji:c[1],color:c[2]}));
 
 /* Anexos ficam fora da RAM: load() só conta os metadados; blobs só são lidos sob demanda. */
 async function load(){
- const [st,ac,ca,tx,cd,is,fi,an,pr]=await DB.run(['settings','accounts','categories','transactions','cards','installments','financings','attachments','products'],'readonly',s=>[s.settings.getAll(),s.accounts.getAll(),s.categories.getAll(),s.transactions.getAll(),s.cards.getAll(),s.installments.getAll(),s.financings.getAll(),s.attachments.getAll(),s.products.getAll()]);
- S.settings=st.find(x=>x.id==='main')||{};S.accts=ac;S.cats=ca;S.tx=tx;S.cards=cd;S.inst=is;S.fin=fi;S.att=an;S.attN=an.length;S.prod=pr;
+ const [st,ac,ca,tx,cd,is,fi,an,pr,iv]=await DB.run(['settings','accounts','categories','transactions','cards','installments','financings','attachments','products','investments'],'readonly',s=>[s.settings.getAll(),s.accounts.getAll(),s.categories.getAll(),s.transactions.getAll(),s.cards.getAll(),s.installments.getAll(),s.financings.getAll(),s.attachments.getAll(),s.products.getAll(),s.investments.getAll()]);
+ S.settings=st.find(x=>x.id==='main')||{};S.accts=ac;S.cats=ca;S.tx=tx;S.cards=cd;S.inst=is;S.fin=fi;S.att=an;S.attN=an.length;S.prod=pr;S.inv=iv;
 }
 async function seed(){
  const nS=!S.settings.id,nA=!S.accts.length,nC=!S.cats.length;
@@ -371,7 +372,8 @@ function calc(month,X=ctx()){
   if(t.type==='receita')d=c;
   else if(t.type==='despesa'&&!t.cardId)d=-c;
   else if(t.type==='pagamento_fatura')d=-c;
-  else if(t.type==='amortizacao')d=-c; /* saída financeira: reduz o caixa, não é despesa de consumo */
+  else if(t.type==='amortizacao'||t.type==='aporte_invest')d=-c; /* saída financeira: reduz o caixa, não é despesa de consumo */
+  else if(t.type==='resgate_invest')d=c; /* entrada financeira: volta ao caixa, não é receita de consumo */
   if(!d)return;
   if(now){const a=key(t.accountId);bal.set(a,bal.get(a)+d)}
   if(ed<=end)proj+=d;
@@ -506,7 +508,7 @@ function donut(items){
 }
 
 /* ===== Visões ===== */
-const NAV=[['home','Visão geral','grid'],['fluxo','Fluxo de caixa','flow'],['cartoes','Cartões de crédito','card'],['faturas','Faturas','list'],['parcelas','Parcelamentos','layers'],['produtos','Produtos parcelados','layers'],['financ','Financiamentos','bank'],['contas','Contas e despesas','list'],['comprov','Comprovantes','clip'],['relat','Relatórios','chart'],['config','Configurações','gear']];
+const NAV=[['home','Visão geral','grid'],['invest','Investimentos','trend'],['fluxo','Fluxo de caixa','flow'],['cartoes','Cartões de crédito','card'],['faturas','Faturas','list'],['parcelas','Parcelamentos','layers'],['produtos','Produtos parcelados','layers'],['financ','Financiamentos','bank'],['contas','Contas e despesas','list'],['comprov','Comprovantes','clip'],['relat','Relatórios','chart'],['config','Configurações','gear']];
 const PH={
  fluxo:['🔄','Fluxo de caixa','Entradas e saídas dia a dia, saldo projetado e conciliação entre contas.','transactions'],
  cartoes:['💳','Cartões de crédito','Cadastro de cartões, faturas, limite e pagamento de fatura sem duplicar despesas.','cards'],
@@ -525,11 +527,11 @@ function renderSide(){
 const isCommon=t=>(t.type==='receita'||t.type==='despesa')&&!t.cardId&&!t.productId&&!t.loanId&&!t.installmentGroupId;
 const editBtn=t=>isCommon(t)?`<button class="x" style="opacity:1" data-act="editTx" data-id="${t.id}" title="Editar">✎</button>`:'';
 const delBtn=t=>t.productId||t.loanId||t.type==='amortizacao'?'':`<button class="x" style="opacity:1" data-act="del" data-id="${t.id}" title="Excluir">✕</button>`;
-const mvRow=(t,X)=>{const c=catOf(t.categoryId),sg=t.type==='receita'?'+':(t.type==='despesa'||t.type==='amortizacao')?'−':'';
+const mvRow=(t,X)=>{const c=catOf(t.categoryId),sg=(t.type==='receita'||t.type==='resgate_invest')?'+':(t.type==='despesa'||t.type==='amortizacao'||t.type==='aporte_invest')?'−':'';
  const pg=t.type==='despesa'?X.paid(t):t.status==='pago';
- const info=t.type==='transferencia'?`${esc(accName(t.accountId))} → ${esc(accName(t.toAccountId))} · Transferência`:t.type==='pagamento_fatura'?'Cartão · Pagamento de fatura':t.type==='amortizacao'?'Financiamento · Amortização extraordinária':t.loanId?'Financiamento · Prestação':`${t.cardId?'Cartão · ':''}${esc(c.name)}`;
- return `<div class="row"><div class="em">${t.type==='pagamento_fatura'?'💳':t.type==='transferencia'?'🔁':t.type==='amortizacao'||t.loanId?'🏦':c.emoji}</div><div class="d"><b>${esc(t.description)}</b><span>${fdate(t.date)} · ${info}</span></div>
- <span class="tag ${pg?'ok':'w'}">${pg?'Pago':'Pendente'}</span><div class="a ${t.type==='receita'?'pos':''}">${sg}${brl(t.amount)}</div>${t.status==='pago'||!(t.productId||t.loanId)?clip4('tx',t.id):''}${editBtn(t)}${t.productId||t.loanId||t.type==='amortizacao'?'':`<button class="x" data-act="del" data-id="${t.id}" title="Excluir">✕</button>`}</div>`};
+ const info=t.type==='transferencia'?`${esc(accName(t.accountId))} → ${esc(accName(t.toAccountId))} · Transferência`:t.type==='pagamento_fatura'?'Cartão · Pagamento de fatura':t.type==='amortizacao'?'Financiamento · Amortização extraordinária':t.type==='aporte_invest'?'Investimento · Aporte':t.type==='resgate_invest'?'Investimento · Resgate':t.loanId?'Financiamento · Prestação':`${t.cardId?'Cartão · ':''}${esc(c.name)}`;
+ return `<div class="row"><div class="em">${t.type==='pagamento_fatura'?'💳':t.type==='transferencia'?'🔁':t.type==='amortizacao'||t.loanId?'🏦':(t.type==='aporte_invest'||t.type==='resgate_invest')?'📈':c.emoji}</div><div class="d"><b>${esc(t.description)}</b><span>${fdate(t.date)} · ${info}</span></div>
+ <span class="tag ${pg?'ok':'w'}">${pg?'Pago':'Pendente'}</span><div class="a ${(t.type==='receita'||t.type==='resgate_invest')?'pos':''}">${sg}${brl(t.amount)}</div>${t.status==='pago'||!(t.productId||t.loanId)?clip4('tx',t.id):''}${editBtn(t)}${t.productId||t.loanId||t.type==='amortizacao'?'':`<button class="x" data-act="del" data-id="${t.id}" title="Excluir">✕</button>`}</div>`};
 
 function viewHome(){
  const X=ctx(),c=calc(S.month,X),ag=aggregate(X),ms=monthsBack(S.month,12),m6=ms.slice(-6),td=today(),g=(k,f)=>ag[k]?.[f]||0;
@@ -540,7 +542,7 @@ function viewHome(){
  if(cats.length>6){const r=cats.slice(5);cats=[...cats.slice(0,5),{n:'Outras',v:sum(r,x=>x.v),c:'#94a3b8'}]}
  const last=S.tx.filter(t=>t.date<=td).sort((a,b)=>b.date.localeCompare(a.date)||0).slice(0,8);
  const kpi=(l,v,s,e,go)=>`<div class="card kpi"${go?` data-act="go" data-id="${go}" style="cursor:pointer"`:''}><div class="e">${e}</div><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
- return `${S.tx.length?'':`<div class="banner"><div><b style="font-size:16px">Bem-vindo! Seu painel está vazio.</b><br><span style="opacity:.85">Informe seu saldo inicial em Configurações e adicione lançamentos. Os indicadores são calculados automaticamente.</span></div><div class="btns"><button class="btn" data-act="add">+ Adicionar lançamento</button><button class="btn sec" data-act="demo">Ver com dados de demonstração</button></div></div>`}
+ return `${(S.tx.length||S.inv.length)?'':`<div class="banner"><div><b style="font-size:16px">Bem-vindo! Seu painel está vazio.</b><br><span style="opacity:.85">Informe seu saldo inicial em Configurações e adicione lançamentos. Os indicadores são calculados automaticamente.</span></div><div class="btns"><button class="btn" data-act="add">+ Adicionar lançamento</button><button class="btn sec" data-act="demo">Ver com dados de demonstração</button></div></div>`}
  ${S.settings.demo?`<div class="warn">Há dados de demonstração carregados. <a data-act="undemo" style="cursor:pointer;text-decoration:underline">Remover demonstração</a></div>`:''}
  <div class="grid"><div class="col">
   <div class="card"><div class="hero"><div><h3 style="margin-bottom:6px">Saldo previsto</h3>${big(c.previsto)}<div class="hint" style="margin-top:6px">Saldo atual + a receber − a pagar (inclui faturas de cartão) até o fim de ${MESES[+S.month.slice(5)-1].toLowerCase()}</div></div><div class="ill">👛</div></div>
@@ -554,6 +556,7 @@ function viewHome(){
    ${kpi('Parcelas futuras',brl(c.futuras),'Compras no cartão após '+MESES[+S.month.slice(5)-1].toLowerCase(),'🧮','parcelas')}
    ${kpi('Financiamentos pendentes',brl(c.fin),'Saldo devedor (estimado ou informado)','🏗️','financ')}
   </div>
+  ${homeInvest()}
   ${homeCards(X,c)}
   ${homeS3(X,c)}
   <div class="card"><h3>Receitas × despesas <small>últimos 6 meses</small></h3>${barChart(m6.map(mShort),m6.map(k=>g(k,'r')),m6.map(k=>g(k,'rp')),m6.map(k=>g(k,'d')),m6.map(k=>g(k,'dp')))}<div class="legend" style="justify-content:center"><span style="--c:var(--ok)">Receitas</span><span style="--c:var(--bad)">Despesas</span><span style="--c:rgba(100,116,139,.4)">Previsto (não realizado)</span></div></div>
@@ -626,10 +629,10 @@ async function loadDemo(){
 }
 async function unDemo(){
  const ids=k=>S[k].filter(o=>o.demo).map(o=>o.id),acc=S.accts[0];
- const tx=ids('tx'),cd=ids('cards'),is=ids('inst'),fi=ids('fin'),pr=ids('prod');
+ const tx=ids('tx'),cd=ids('cards'),is=ids('inst'),fi=ids('fin'),pr=ids('prod'),iv=ids('inv');
  const T=new Set(tx),P=new Set(pr),L=new Set(fi),docs=S.att.filter(a=>{const o=aOwn(a);return o.type==='tx'?T.has(o.id):o.type==='product'?P.has(o.id):L.has(o.id)});
- await DB.run(['transactions','cards','installments','financings','accounts','settings','products','attachments','attachmentBlobs'],'readwrite',s=>{
-  docs.forEach(a=>{s.attachments.delete(a.id);s.attachmentBlobs.delete(a.id)});pr.forEach(i=>s.products.delete(i));tx.forEach(i=>s.transactions.delete(i));cd.forEach(i=>s.cards.delete(i));is.forEach(i=>s.installments.delete(i));fi.forEach(i=>s.financings.delete(i));
+ await DB.run(['transactions','cards','installments','financings','accounts','settings','products','investments','attachments','attachmentBlobs'],'readwrite',s=>{
+  docs.forEach(a=>{s.attachments.delete(a.id);s.attachmentBlobs.delete(a.id)});iv.forEach(i=>s.investments.delete(i));pr.forEach(i=>s.products.delete(i));tx.forEach(i=>s.transactions.delete(i));cd.forEach(i=>s.cards.delete(i));is.forEach(i=>s.installments.delete(i));fi.forEach(i=>s.financings.delete(i));
   if(acc&&acc.demoSaldo)s.accounts.put({...acc,saldoInicial:0,demoSaldo:false});
   s.settings.put({...S.settings,demo:false});
  });
@@ -647,7 +650,7 @@ async function exportBackup(){
  download(`backup-financas-${today()}.json`,new Blob([JSON.stringify({app:'financas-pessoais',schemaVersion:SCHEMA,exportedAt:new Date().toISOString(),data})],{type:'application/json'}));toast('Backup exportado');
 }
 /* Valida e normaliza TODO o backup em memória. Lança erro (sem tocar no banco) se algo estiver errado. */
-const RXD=/^\d{4}-\d{2}-\d{2}$/,TYPES=['receita','despesa','transferencia','pagamento_fatura','amortizacao'];
+const RXD=/^\d{4}-\d{2}-\d{2}$/,TYPES=['receita','despesa','transferencia','pagamento_fatura','amortizacao','aporte_invest','resgate_invest'];
 function parseBackup(j){
  const bad=m=>{throw new Error(m)};
  if(!j||typeof j!=='object'||j.app!=='financas-pessoais'||!j.data||typeof j.data!=='object')bad('Arquivo não é um backup deste aplicativo');
@@ -688,6 +691,16 @@ function parseBackup(j){
   if(!f.baseline||typeof f.baseline.balance!=='number'||!Number.isFinite(f.baseline.balance))bad(`${w}: saldo-base inválido`);
   if(!['ativo','quitado','cancelado'].includes(f.status))bad(`${w}: situação inválida`);
   if(f.system!==undefined&&!LSYS[f.system])bad(`${w}: sistema de amortização inválido`);
+ });
+ out.investments.forEach(v=>{
+  const w=`Investimento ${v.id}`;
+  if(typeof v.name!=='string'||!v.name.trim())bad(`${w}: nome inválido`);
+  if(v.category!=='rf'&&v.category!=='rv')bad(`${w}: classe inválida`);
+  if(v.mode!=='saldo'&&v.mode!=='qtd')bad(`${w}: modo inválido`);
+  ['invested','current','qty','avgPrice','curPrice'].forEach(k=>{if(v[k]!==undefined&&v[k]!==null&&(typeof v[k]!=='number'||!Number.isFinite(v[k])||v[k]<0))bad(`${w}: ${k} inválido`)});
+  if(v.mode==='saldo'){v.invested=money(v.invested??v.current??0);v.current=money(v.current??v.invested??0)}
+  else{v.qty=Number(v.qty)||0;v.avgPrice=Math.round((Number(v.avgPrice)||0)*1e4)/1e4;v.curPrice=Math.round((Number(v.curPrice??v.avgPrice)||0)*1e4)/1e4}
+  if(v.history!==undefined&&!Array.isArray(v.history))v.history=[];
  });
  const pids=new Set(out.products.map(p=>p.id)),lids=new Set(out.financings.map(f=>f.id));
  const cm=new Map(out.cards.map(c=>[c.id,c]));
@@ -887,7 +900,7 @@ function homeCards(X,c){
  <div class="hint" style="margin-top:10px">Consumo no cartão e faturas futuras são a mesma despesa vista de dois ângulos — não somar. Saída de caixa com faturas no mês: <b>${brl(saidas)}</b>.</div></div>`;
 }
 const VIEW={home:viewHome,config:viewConfig,cartoes:viewCartoes,faturas:viewFaturas,parcelas:viewParcelas,produtos:viewProdutos,financ:viewFinanc,comprov:viewComprov};
-const delMsg=id=>delMsg0(id)+docNote(docsOf('tx',id).length);const delMsg0=id=>{const t=S.tx.find(x=>x.id===id);return t&&t.type==='despesa'&&t.installmentGroupId?'Esta parcela pertence a uma compra parcelada. Excluir a compra inteira (todas as parcelas)?':t&&t.type==='pagamento_fatura'?'Estornar este pagamento de fatura?':'Excluir este lançamento?'};
+const delMsg=id=>delMsg0(id)+docNote(docsOf('tx',id).length);const delMsg0=id=>{const t=S.tx.find(x=>x.id===id);return t&&t.type==='despesa'&&t.installmentGroupId?'Esta parcela pertence a uma compra parcelada. Excluir a compra inteira (todas as parcelas)?':t&&t.type==='pagamento_fatura'?'Estornar este pagamento de fatura?':t&&(t.type==='aporte_invest'||t.type==='resgate_invest')?'Excluir esta movimentação da conta bancária? (O saldo do ativo na aba Investimentos não será alterado.)':'Excluir este lançamento?'};
 const refresh=()=>{render();if($('#dlgInv').open&&S.invOpen)fillInv()};
 /* ---- diálogos ---- */
 function openCard(id){
@@ -1902,7 +1915,7 @@ document.addEventListener('submit',e=>{
  Todas as gravações (metadado + arquivo + dono) ocorrem em UMA transação. Anexo sempre exige dono existente (sem órfãos). */
 const DOC_EXT={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
 const DOC_TYPES=['Comprovante de pagamento','Nota fiscal','Boleto','Fatura','Contrato','Recibo','Extrato','Outro'];
-const KIND4={receita:'Receita',despesa:'Despesa',pagamento_fatura:'Pagamento de fatura',parcela_produto:'Parcela de produto',prestacao:'Prestação de financiamento',amortizacao:'Amortização extraordinária',produto:'Compra parcelada',financiamento:'Financiamento'};
+const KIND4={receita:'Receita',despesa:'Despesa',pagamento_fatura:'Pagamento de fatura',parcela_produto:'Parcela de produto',prestacao:'Prestação de financiamento',amortizacao:'Amortização extraordinária',aporte_invest:'Aporte em investimento',resgate_invest:'Resgate de investimento',produto:'Compra parcelada',financiamento:'Financiamento'};
 const OWN_STORE={tx:'transactions',product:'products',loan:'financings'};
 const maxBytes=()=>Math.round((Number(S.settings.maxFileMB)>0?Number(S.settings.maxFileMB):10)*1048576);
 const fmtB=n=>n>=1048576?(n/1048576).toFixed(n>=10485760?1:2).replace('.',',')+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B';
@@ -1911,7 +1924,7 @@ const sameOwn=(a,o)=>{const x=aOwn(a);return x.type===o.type&&x.id===o.id};
 const ownerRec=(t,id)=>t==='tx'?S.tx.find(x=>x.id===id):t==='product'?S.prod.find(x=>x.id===id):t==='loan'?S.fin.find(x=>x.id===id):null;
 const ownerLabel=(t,r)=>t==='tx'?`${r.description} · ${fdate(r.date)} · ${brl(r.amount)}`:r.name;
 const ownerCat=(t,r)=>t==='loan'?catFin():r.categoryId;
-const kindOf=(t,r)=>t==='product'?'produto':t==='loan'?'financiamento':r.type==='receita'?'receita':r.type==='pagamento_fatura'?'pagamento_fatura':r.type==='amortizacao'?'amortizacao':r.productId?'parcela_produto':r.loanId?'prestacao':'despesa';
+const kindOf=(t,r)=>t==='product'?'produto':t==='loan'?'financiamento':r.type==='receita'?'receita':r.type==='pagamento_fatura'?'pagamento_fatura':r.type==='amortizacao'?'amortizacao':r.type==='aporte_invest'?'aporte_invest':r.type==='resgate_invest'?'resgate_invest':r.productId?'parcela_produto':r.loanId?'prestacao':'despesa';
 const docsOf=(t,id)=>S.att.filter(a=>sameOwn(a,{type:t,id}));
 const docCount=(pred)=>S.att.filter(a=>{const o=aOwn(a);if(o.type==='tx'){const t=S.tx.find(x=>x.id===o.id);return !!t&&pred(t)}return false}).length;
 const docNote=n=>n?`\n\n⚠ ${n} documento(s) anexado(s) também serão excluídos.`:'';
@@ -2091,7 +2104,7 @@ function checkDocs(p,strict){
  p.attachmentBlobs.forEach(b=>{if(!am.has(b.id))bad(`Arquivo ${b.id} sem metadados (anexo sem identificação)`)});
 }
 async function restoreParsed(p,extra=''){
- if(!confirm(`Restaurar SUBSTITUI todos os dados atuais por: ${p.transactions.length} lançamentos, ${p.cards.length} cartões, ${p.accounts.length} contas, ${p.products.length} produtos parcelados, ${p.financings.length} financiamentos e ${p.attachments.length} documento(s)${extra}.\nA restauração é atômica: se algo falhar, os dados atuais permanecem intactos. Continuar?`))return false;
+ if(!confirm(`Restaurar SUBSTITUI todos os dados atuais por: ${p.transactions.length} lançamentos, ${p.cards.length} cartões, ${p.accounts.length} contas, ${p.products.length} produtos parcelados, ${p.financings.length} financiamentos, ${p.investments.length} investimentos e ${p.attachments.length} documento(s)${extra}.\nA restauração é atômica: se algo falhar, os dados atuais permanecem intactos. Continuar?`))return false;
  try{await DB.run(DB.ST,'readwrite',s=>{DB.ST.forEach(n=>{s[n].clear();p[n].forEach(o=>s[n].put(o))})})}catch(e){throw new Error('Restauração não concluída; seus dados atuais foram mantidos. '+quotaMsg(e))}
  await load();await seed();await migrate();render();toast('Backup restaurado');return true;
 }
@@ -2176,7 +2189,7 @@ $('#dlgPrev').addEventListener('close',()=>{if(S.ui4.url){URL.revokeObjectURL(S.
 async function downloadDoc(id){const a=S.att.find(x=>x.id===id);if(!a)throw new Error('Documento não encontrado');download(a.name,await docBlob(id))}
 /* ---- anexar a partir da tela Comprovantes (escolhe o registro) ---- */
 function recList(kind,q=''){
- const T={despesa:t=>t.type==='despesa'&&!t.productId&&!t.loanId,receita:t=>t.type==='receita',pagamento_fatura:t=>t.type==='pagamento_fatura',parcela_produto:t=>!!t.productId&&t.status==='pago',prestacao:t=>!!t.loanId&&t.type==='despesa'&&t.status==='pago',amortizacao:t=>t.type==='amortizacao'};
+ const T={despesa:t=>t.type==='despesa'&&!t.productId&&!t.loanId,receita:t=>t.type==='receita',pagamento_fatura:t=>t.type==='pagamento_fatura',parcela_produto:t=>!!t.productId&&t.status==='pago',prestacao:t=>!!t.loanId&&t.type==='despesa'&&t.status==='pago',amortizacao:t=>t.type==='amortizacao',aporte_invest:t=>t.type==='aporte_invest',resgate_invest:t=>t.type==='resgate_invest'};
  let L;
  if(kind==='produto')L=S.prod.map(p=>({type:'product',id:p.id,label:p.name,d:p.purchaseDate}));
  else if(kind==='financiamento')L=S.fin.filter(l=>l.v===2).map(l=>({type:'loan',id:l.id,label:l.name,d:l.contractDate||''}));
@@ -2266,7 +2279,7 @@ document.addEventListener('submit',e=>{
  Regras: compra no cartão = despesa na data da compra (nunca no pagamento da fatura); pagamento de fatura = saída de caixa; transferência não é receita/despesa;
  amortização = saída de caixa (não é despesa de consumo); saldo devedor nunca entra como despesa; realizado ≠ previsto (sempre separados). */
 const RPRE=[['mes','Mês atual'],['mes_ant','Mês anterior'],['3m','Últimos 3 meses'],['6m','Últimos 6 meses'],['ano','Ano atual'],['ano_ant','Ano anterior'],['prox6','Próximos 6 meses'],['custom','Período personalizado']];
-const RTYPES=[['receita','Receitas'],['despesa','Despesas'],['pagamento_fatura','Pagamentos de fatura'],['amortizacao','Amortizações extraordinárias'],['transferencia','Transferências']];
+const RTYPES=[['receita','Receitas'],['despesa','Despesas'],['pagamento_fatura','Pagamentos de fatura'],['amortizacao','Amortizações extraordinárias'],['aporte_invest','Aportes em investimentos'],['resgate_invest','Resgates de investimentos'],['transferencia','Transferências']];
 const RSTAT=[['pago','Pago / recebido'],['pendente','Pendente'],['vencido','Vencido']];
 const lastDay=m=>`${m}-${pad(dim(+m.slice(0,4),+m.slice(5)))}`;
 const monthsIn=(a,b)=>{const o=[];for(let m=a.slice(0,7);m<=b.slice(0,7)&&o.length<600;m=shiftMonth(m,1))o.push(m);return o};
@@ -2336,7 +2349,7 @@ function cashEvents(X,td){
  S.tx.forEach(t=>{
   const c=cents(t.amount),done=t.status==='pago',ed=done?(t.paidDate||t.date):(t.dueDate||t.date),b={t,c,ed,real:done&&ed<=td,desc:t.description,cat:t.categoryId,type:t.type,cardId:t.cardId};
   if(t.type==='transferencia'){if(has(t.accountId)&&has(t.toAccountId)&&t.accountId!==t.toAccountId){ev.push({...b,acc:t.accountId,d:-c,transfer:true,desc:`${t.description||'Transferência'} (saída)`});ev.push({...b,acc:t.toAccountId,d:c,transfer:true,desc:`${t.description||'Transferência'} (entrada)`})}return}
-  let d=0;if(t.type==='receita')d=c;else if(t.type==='despesa'&&!t.cardId)d=-c;else if(t.type==='pagamento_fatura'||t.type==='amortizacao')d=-c;
+  let d=0;if(t.type==='receita'||t.type==='resgate_invest')d=c;else if(t.type==='despesa'&&!t.cardId)d=-c;else if(t.type==='pagamento_fatura'||t.type==='amortizacao'||t.type==='aporte_invest')d=-c;
   if(d)ev.push({...b,acc:key(t.accountId),d});
  });
  X.inv.forEach(o=>{if(o.uncovered>0){const cd=S.cards.find(k=>k.id===o.cardId);ev.push({invoice:true,cyc:o.month,t:null,c:cents(o.uncovered),d:-cents(o.uncovered),ed:o.due,real:false,desc:`Fatura ${cd?cd.name:''} ${mlab(o.month)} (em aberto)`,cat:null,type:'pagamento_fatura',cardId:o.cardId,acc:null})}});
@@ -2362,7 +2375,7 @@ function repB(c){
  const rb=d=>init+evA.filter(e=>e.real&&e.ed<=d).reduce((s,e)=>s+e.d,0),pb=d=>rb(d)+evA.filter(e=>inProj(e,d)).reduce((s,e)=>s+e.d,0);
  const series=pts.map(([d,l])=>{const r=rb(d),p=pb(d);return{d,l,r:r/100,p:p/100}});
  const sit=e=>e.real?'Realizado':e.ed<td?'Vencido (pendente)':'Previsto';
- const mv=a=>a.slice().sort((x,y)=>x.ed.localeCompare(y.ed)).map(e=>[fdate(e.ed),e.desc||'',e.transfer?'Transferência (não é receita/despesa)':e.invoice?'Fatura em aberto':({receita:'Receita',despesa:'Despesa',pagamento_fatura:'Pagamento de fatura',amortizacao:'Amortização extraordinária'})[e.type]||e.type,e.acc?accName(e.acc):'—',sit(e),e.d/100]);
+ const mv=a=>a.slice().sort((x,y)=>x.ed.localeCompare(y.ed)).map(e=>[fdate(e.ed),e.desc||'',e.transfer?'Transferência (não é receita/despesa)':e.invoice?'Fatura em aberto':({receita:'Receita',despesa:'Despesa',pagamento_fatura:'Pagamento de fatura',amortizacao:'Amortização extraordinária',aporte_invest:'Aporte em investimento',resgate_invest:'Resgate de investimento'})[e.type]||e.type,e.acc?accName(e.acc):'—',sit(e),e.d/100]);
  const fut=evA.filter(e=>pass(e)&&!e.transfer&&inProj(e,R.to));
  const mh=[{h:'Data'},{h:'Descrição'},{h:'Tipo'},{h:'Conta'},{h:'Situação'},{h:'Valor (+ entrada / − saída)',m:1}];
  const sections=[{title:'Resumo do fluxo',head:[{h:'Item'},{h:'Valor',m:1}],rows:[['Saldo inicial do período',sIni/100],['Entradas realizadas',ent(real)/100],['Saídas realizadas',-sai(real)/100],['Transferências entre contas (líquido, não é receita/despesa)',tr.filter(e=>e.real).reduce((s,e)=>s+e.d,0)/100],['Saldo final realizado',sFinR/100],['Entradas previstas',ent(prev)/100],['Saídas previstas',-sai(prev)/100],['Saldo final projetado',sFinP/100]]},
@@ -2515,6 +2528,309 @@ document.addEventListener('change',e=>{
  f[el.dataset.f5]=el.value;render();
 });
 
+/* ===== ETAPA 7: INVESTIMENTOS (direto e prático) =====
+ Store: 'investments' {id,name,institution,category:'rf'|'rv',sub,mode:'saldo'|'qtd',
+   invested,current (modo saldo), qty,avgPrice,curPrice (modo qtd), notes,updatedAt,createdAt,history[]}
+ Regras:
+ - Investimentos NÃO entram no Saldo disponível nem como despesa/receita de consumo.
+ - Aporte/Resgate pode opcionalmente debitar/creditar a conta bancária via 'aporte_invest'/'resgate_invest' (movimento neutro de consumo). */
+const INV_SUB={
+ rf:['Caixinha / Conta remunerada','CDB / RDB','Tesouro Direto','LCI / LCA','Previdência / Fundo RF','Outros RF'],
+ rv:['Ações','FIIs','ETF / BDR','Cripto','Opções / Derivativos','Outros RV']
+};
+const INV_INST_SUG=['Mercado Pago','Nubank','XP','Clear','Inter','Itaú','BTG Pactual','Banco do Brasil','Bradesco','Caixa','Binance','OKX'];
+const INV_PAL=['#2563eb','#16a34a','#7c3aed','#f59e0b','#0ea5e9','#ec4899','#14b8a6','#e11d48','#64748b'];
+const invAppliedC=x=>x.mode==='qtd'?cents((Number(x.qty)||0)*(Number(x.avgPrice)||0)):cents(x.invested||0);
+const invValueC=x=>x.mode==='qtd'?cents((Number(x.qty)||0)*(Number(x.curPrice)||0)):cents(x.current||0);
+const invGainC=x=>invValueC(x)-invAppliedC(x);
+const invPct=x=>{const a=invAppliedC(x);return a>0?(invGainC(x)/a)*100:null};
+const fmtQ=q=>{const n=Number(q)||0;return Number.isInteger(n)?n.toLocaleString('pt-BR'):n.toLocaleString('pt-BR',{maximumFractionDigits:6})};
+const invSum=(list=S.inv)=>{
+ let tot=0,app=0,rf=0,rv=0;
+ list.forEach(x=>{const v=invValueC(x),a=invAppliedC(x);tot+=v;app+=a;if(x.category==='rf')rf+=v;else rv+=v});
+ const gain=tot-app,pct=app>0?(gain/app)*100:null;
+ return{tot,app,rf,rv,gain,pct};
+};
+function homeInvest(){
+ if(!S.inv.length)return '';
+ const m=invSum(),gs=m.gain>0?'pos':m.gain<0?'neg':'',sgn=m.gain>0?'+':'';
+ return `<div class="card lnk" data-act="go" data-id="invest" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;cursor:pointer">
+  <div style="display:flex;align-items:center;gap:12px"><div class="em" style="font-size:18px">📈</div><div><div class="hint">Patrimônio investido (${S.inv.length} ativo${S.inv.length>1?'s':''})</div><b style="font-size:20px">${brl(m.tot/100)}</b></div></div>
+  <div class="hint" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+   <span>Renda Fixa: <b style="color:var(--ink)">${brl(m.rf/100)}</b></span>
+   <span>Renda Variável: <b style="color:var(--ink)">${brl(m.rv/100)}</b></span>
+   <span>Resultado: <b class="${gs}">${sgn}${brl(m.gain/100)}${m.pct!==null?` (${sgn}${pc1(m.pct)})`:''}</b></span>
+  </div></div>`;
+}
+function invRowHtml(x){
+ const app=invAppliedC(x),val=invValueC(x),g=val-app,pct=app>0?(g/app)*100:null,gs=g>0?'pos':g<0?'neg':'';
+ const sgn=g>0?'+':'',det=x.mode==='qtd'?`${fmtQ(x.qty)} × PM ${brl(x.avgPrice)} · Atual ${brl(x.curPrice)}`:x.sub;
+ return `<tr>
+  <td><b>${esc(x.name)}</b><div class="hint">${esc(x.institution||'Sem instituição')} · ${esc(det)}${x.notes?' · '+esc(x.notes):''}</div></td>
+  <td><span class="tag">${x.category==='rf'?'RF':'RV'}</span></td>
+  <td class="n">${brl(app/100)}</td>
+  <td class="n"><b>${brl(val/100)}</b></td>
+  <td class="n ${gs}">${sgn}${brl(g/100)}${pct!==null?`<div class="hint ${gs}">${sgn}${pc1(pct)}</div>`:''}</td>
+  <td class="n" style="white-space:nowrap">
+   <button class="btn sec" style="padding:5px 9px" data-act="i7mov" data-id="${x.id}" title="Aporte ou resgate">±</button>
+   <button class="btn sec" style="padding:5px 9px" data-act="i7edit" data-id="${x.id}" title="Atualizar / editar">✎</button>
+   <button class="x" style="opacity:1;padding:4px 6px" data-act="i7del" data-id="${x.id}" title="Excluir">✕</button>
+  </td></tr>`;
+}
+function viewInvest(){
+ const u=S.uiInv,m=invSum(),insts=[...new Set(S.inv.map(x=>x.institution||'Sem instituição'))].sort((a,b)=>a.localeCompare(b));
+ if(u.inst!=='all'&&!insts.includes(u.inst))u.inst='all';
+ const list=S.inv.filter(x=>(u.tab==='all'||x.category===u.tab)&&(u.inst==='all'||(x.institution||'Sem instituição')===u.inst)).sort((a,b)=>invValueC(b)-invValueC(a));
+ const byInst=new Map(),bySub=new Map();
+ S.inv.forEach(x=>{
+  const v=invValueC(x),ki=x.institution||'Sem instituição',ks=x.sub||(x.category==='rf'?'Renda Fixa':'Renda Variável');
+  byInst.set(ki,(byInst.get(ki)||0)+v);bySub.set(ks,(bySub.get(ks)||0)+v);
+ });
+ const instRows=[...byInst.entries()].sort((a,b)=>b[1]-a[1]),subRows=[...bySub.entries()].sort((a,b)=>b[1]-a[1]);
+ const chSrc=u.chart==='sub'?subRows:instRows;
+ let chItems=chSrc.map(([n,v],i)=>({n,v:v/100,c:INV_PAL[i%INV_PAL.length]}));
+ if(chItems.length>7){const r=chItems.slice(6);chItems=[...chItems.slice(0,6),{n:'Outros',v:sum(r,x=>x.v),c:'#94a3b8'}]}
+ const gs=m.gain>0?'pos':m.gain<0?'neg':'',sgn=m.gain>0?'+':'';
+ const kp=(l,v,s,e)=>`<div class="card kpi"><div class="e">${e}</div><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+ const rfN=S.inv.filter(x=>x.category==='rf').length,rvN=S.inv.filter(x=>x.category==='rv').length;
+ const fSum=invSum(list);
+ return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+  <h2 style="font-size:18px">Investimentos <span class="hint">separado do saldo disponível</span></h2>
+  <div class="btns">${S.inv.length?`<button class="btn sec" data-act="i7batch">↻ Atualizar saldos</button>`:''}<button class="btn" data-act="i7new">+ Novo ativo</button></div></div>
+ <div class="kpis" style="margin-bottom:16px">
+  ${kp('Patrimônio investido',brl(m.tot/100),`<span class="${gs}">Resultado: ${sgn}${brl(m.gain/100)}${m.pct!==null?` (${sgn}${pc1(m.pct)})`:''}</span>`,'📈')}
+  ${kp('Renda Fixa / Caixinhas',brl(m.rf/100),`${m.tot?pc1(m.rf/m.tot*100):'0,0%'} da carteira · ${rfN} ativo(s)`,'🛡️')}
+  ${kp('Renda Variável',brl(m.rv/100),`${m.tot?pc1(m.rv/m.tot*100):'0,0%'} da carteira · ${rvN} ativo(s)`,'📊')}
+ </div>
+ <div class="grid"><div class="col">
+  <div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+    <div class="tabs" style="margin:0">
+     <button class="btn ${u.tab==='all'?'':'sec'}" data-act="i7tab" data-id="all">Todos (${S.inv.length})</button>
+     <button class="btn ${u.tab==='rf'?'':'sec'}" data-act="i7tab" data-id="rf">Renda Fixa (${rfN})</button>
+     <button class="btn ${u.tab==='rv'?'':'sec'}" data-act="i7tab" data-id="rv">Renda Variável (${rvN})</button>
+    </div>
+    ${insts.length?`<select data-i7inst style="border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px"><option value="all">Todas instituições</option>${insts.map(i=>`<option value="${esc(i)}"${u.inst===i?' selected':''}>${esc(i)}</option>`).join('')}</select>`:''}
+   </div>
+   ${list.length?`<div style="overflow:auto"><table class="tbl"><thead><tr><th>Ativo</th><th>Classe</th><th class="n">Aplicado</th><th class="n">Atual</th><th class="n">Resultado</th><th class="n">Ações</th></tr></thead>
+    <tbody>${list.map(invRowHtml).join('')}
+    <tr style="font-weight:700"><td colspan="2">Total exibido (${list.length})</td><td class="n">${brl(fSum.app/100)}</td><td class="n">${brl(fSum.tot/100)}</td><td class="n ${fSum.gain>0?'pos':fSum.gain<0?'neg':''}">${fSum.gain>0?'+':''}${brl(fSum.gain/100)}</td><td></td></tr></tbody></table></div>`
+    :`<div class="empty">${S.inv.length?'Nenhum ativo neste filtro.':'Nenhum investimento cadastrado. Clique em "+ Novo ativo" para adicionar suas caixinhas, CDBs, ações ou FIIs.'}</div>`}
+  </div>
+ </div><div class="col">
+  <div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h3 style="margin:0">Alocação</h3>
+    <div class="btns"><button class="btn ${u.chart==='inst'?'':'sec'}" style="padding:4px 10px;font-size:12px" data-act="i7ch" data-id="inst">Instituição</button><button class="btn ${u.chart==='sub'?'':'sec'}" style="padding:4px 10px;font-size:12px" data-act="i7ch" data-id="sub">Classe</button></div>
+   </div>
+   ${chItems.some(i=>i.v>0)?donut(chItems):'<div class="empty">Sem saldo investido.</div>'}
+  </div>
+  <div class="card"><h3>Por instituição</h3>
+   ${instRows.length?instRows.map(([nm,v])=>`<div class="row lnk" data-act="i7inst" data-id="${esc(nm)}" style="${u.inst===nm?'background:var(--soft);border-radius:8px;padding:9px 6px':''}"><div class="d"><b>${esc(nm)}</b><span>${m.tot?pc1(v/m.tot*100):'0,0%'} da carteira</span></div><div class="a">${brl(v/100)}</div></div>`).join(''):'<div class="empty">Nenhuma instituição.</div>'}
+  </div>
+ </div></div>`;
+}
+VIEW.invest=viewInvest;
+
+function invSubOpts(cat,sel){
+ const base=INV_SUB[cat]||INV_SUB.rf,list=sel&&!base.includes(sel)?[sel,...base]:base;
+ return list.map(s=>`<option value="${esc(s)}"${s===sel?' selected':''}>${esc(s)}</option>`).join('');
+}
+function invInstDatalist(){
+ const all=[...new Set([...S.inv.map(x=>x.institution).filter(Boolean),...INV_INST_SUG])];
+ return `<datalist id="invInstList">${all.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+}
+function formInvNew(id){
+ const x=id?S.inv.find(v=>v.id===id):null,cat=x?x.category:'rf',mode=x?x.mode:'saldo';
+ openE(`<form data-i7="save"><h3 style="font-size:17px;margin-bottom:12px">${x?'Editar / atualizar ativo':'Novo ativo'}</h3>
+  <input type="hidden" name="id" value="${x?x.id:''}">
+  <div class="pills">
+   <label><input type="radio" name="mode" value="saldo"${mode==='saldo'?' checked':''}><span>Saldo direto (Caixinha / RF)</span></label>
+   <label><input type="radio" name="mode" value="qtd"${mode==='qtd'?' checked':''}><span>Qtd × Preço (Ações / FIIs)</span></label>
+  </div>
+  <div class="two">
+   <label class="fld">Nome ou Ticker<input name="name" required maxlength="60" placeholder="Ex.: Caixinha Reserva ou PETR4" value="${esc(x?x.name:'')}"></label>
+   <label class="fld">Instituição<input name="institution" list="invInstList" maxlength="50" placeholder="Ex.: Mercado Pago, Nubank, XP" value="${esc(x?x.institution:'')}"></label>
+   <label class="fld">Classe<select name="category"><option value="rf"${cat==='rf'?' selected':''}>Renda Fixa / Caixinhas</option><option value="rv"${cat==='rv'?' selected':''}>Renda Variável</option></select></label>
+   <label class="fld">Tipo / Subclasse<select name="sub">${invSubOpts(cat,x?x.sub:'')}</select></label>
+  </div>
+  <div data-i7m="saldo" class="two" style="${mode==='saldo'?'':'display:none'}">
+   <label class="fld">Valor aplicado (R$) — opcional<input name="invested" type="number" step="0.01" min="0" inputmode="decimal" value="${x&&x.mode==='saldo'?x.invested:''}"></label>
+   <label class="fld">Saldo atual (R$)<input name="current" type="number" step="0.01" min="0" inputmode="decimal" value="${x&&x.mode==='saldo'?x.current:''}"></label>
+  </div>
+  <div data-i7m="qtd" class="two" style="${mode==='qtd'?'':'display:none'}">
+   <label class="fld">Quantidade<input name="qty" type="number" step="any" min="0" inputmode="decimal" value="${x&&x.mode==='qtd'?x.qty:''}"></label>
+   <label class="fld">Preço médio (R$)<input name="avgPrice" type="number" step="0.0001" min="0" inputmode="decimal" value="${x&&x.mode==='qtd'?x.avgPrice:''}"></label>
+   <label class="fld">Preço atual (R$) — opcional<input name="curPrice" type="number" step="0.0001" min="0" inputmode="decimal" value="${x&&x.mode==='qtd'?x.curPrice:''}"></label>
+  </div>
+  <label class="fld">Observações (opcional)<input name="notes" maxlength="160" placeholder="Ex.: 105% CDI · Liquidez diária" value="${esc(x?x.notes:'')}"></label>
+  ${x?'':`<label class="fld" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="linkAcc" style="width:auto"> Debitar valor aplicado da conta bancária</label>
+  <div data-i7acc class="two" style="display:none"><label class="fld">Conta<select name="accountId">${accOpts3(S.accts[0]?.id)}</select></label><label class="fld">Data<input name="txDate" type="date" value="${today()}" max="${today()}"></label></div>`}
+  ${invInstDatalist()}${btnRow(x?'Salvar alterações':'Cadastrar ativo')}</form>`);
+ const f=$('#eBody form[data-i7=save]');
+ const syncM=()=>{
+  const md=f.elements.mode.value;
+  f.querySelector('[data-i7m=saldo]').style.display=md==='saldo'?'':'none';
+  f.querySelector('[data-i7m=qtd]').style.display=md==='qtd'?'':'none';
+ };
+ f.addEventListener('change',e=>{
+  if(e.target.name==='mode'){syncM();if(!x){f.elements.category.value=f.elements.mode.value==='qtd'?'rv':'rf';f.elements.sub.innerHTML=invSubOpts(f.elements.category.value,'')}}
+  if(e.target.name==='category')f.elements.sub.innerHTML=invSubOpts(e.target.value,'');
+  if(e.target.name==='linkAcc')f.querySelector('[data-i7acc]').style.display=e.target.checked?'':'none';
+ });
+}
+function formInvMov(id){
+ const x=S.inv.find(v=>v.id===id);if(!x)return;
+ openE(`<form data-i7="mov"><h3 style="font-size:17px;margin-bottom:6px">Aporte / Resgate</h3>
+  <div class="hint" style="margin-bottom:12px">${esc(x.name)} · ${esc(x.institution||'—')} · Atual: <b>${brl(invValueC(x)/100)}</b>${x.mode==='qtd'?` (${fmtQ(x.qty)} un.)`:''}</div>
+  <input type="hidden" name="id" value="${x.id}">
+  <div class="pills">
+   <label><input type="radio" name="kind" value="aporte" checked><span>+ Aporte / Compra</span></label>
+   <label><input type="radio" name="kind" value="resgate"><span>− Resgate / Venda</span></label>
+  </div>
+  ${x.mode==='qtd'
+   ?`<div class="two"><label class="fld">Quantidade<input name="qty" type="number" step="any" min="0.000001" required inputmode="decimal"></label><label class="fld">Preço unitário (R$)<input name="price" type="number" step="0.0001" min="0.0001" value="${x.curPrice||''}" required inputmode="decimal"></label></div><div id="i7tot" class="hint" style="margin:-6px 0 10px"></div>`
+   :`<label class="fld">Valor (R$)<input name="amount" type="number" step="0.01" min="0.01" required inputmode="decimal"></label>`}
+  <div class="two"><label class="fld">Data<input name="date" type="date" value="${today()}" max="${today()}" required></label><label class="fld">Observação (opcional)<input name="notes" maxlength="120"></label></div>
+  <label class="fld" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="linkAcc" style="width:auto"> Debitar / creditar na conta bancária (não entra como despesa/receita)</label>
+  <div data-i7acc style="display:none"><label class="fld">Conta<select name="accountId">${accOpts3(S.accts[0]?.id)}</select></label></div>
+  ${btnRow('Confirmar')}</form>`);
+ const f=$('#eBody form[data-i7=mov]');
+ f.addEventListener('change',e=>{if(e.target.name==='linkAcc')f.querySelector('[data-i7acc]').style.display=e.target.checked?'':'none'});
+ if(x.mode==='qtd'){
+  const up=()=>{const v=money((Number(f.elements.qty.value)||0)*(Number(f.elements.price.value)||0));$('#i7tot').textContent=v>0?`Valor total da operação: ${brl(v)}`:''};
+  f.addEventListener('input',up);
+ }
+}
+function formInvBatch(){
+ const list=S.inv.slice().sort((a,b)=>(a.institution||'').localeCompare(b.institution||'')||a.name.localeCompare(b.name));
+ openE(`<form data-i7="batch"><h3 style="font-size:17px;margin-bottom:6px">Atualizar saldos e cotações</h3>
+  <div class="hint" style="margin-bottom:12px">Altere apenas os valores que mudaram e clique em Salvar. O valor aplicado/preço médio não é alterado.</div>
+  <div style="max-height:55vh;overflow:auto;margin-bottom:12px"><table class="tbl"><thead><tr><th>Ativo</th><th>Tipo</th><th class="n">Novo saldo / preço (R$)</th></tr></thead><tbody>
+  ${list.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="hint">${esc(x.institution||'—')}${x.mode==='qtd'?` · ${fmtQ(x.qty)} un.`:''}</div></td>
+   <td><span class="tag">${x.mode==='qtd'?'Cotação':'Saldo'}</span></td>
+   <td class="n"><input data-i7b="${x.id}" type="number" step="${x.mode==='qtd'?'0.0001':'0.01'}" min="0" value="${x.mode==='qtd'?x.curPrice:x.current}" style="width:125px;text-align:right;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 8px"></td></tr>`).join('')}
+  </tbody></table></div>${btnRow('Salvar atualizações')}</form>`);
+}
+async function saveInvAsset(f){
+ const g=k=>f.elements[k]?f.elements[k].value:'',id=g('id'),old=id?S.inv.find(v=>v.id===id):null;
+ const name=g('name').trim(),inst=g('institution').trim(),category=g('category')==='rv'?'rv':'rf',sub=g('sub'),mode=g('mode')==='qtd'?'qtd':'saldo',notes=g('notes').trim();
+ if(!name)throw new Error('Informe o nome ou ticker do ativo');
+ const td=today(),stamp=nowIso();
+ let rec;
+ if(mode==='saldo'){
+  const curRaw=g('current').trim(),invRaw=g('invested').trim();
+  if(curRaw===''&&invRaw==='')throw new Error('Informe o saldo atual');
+  const curN=Number(curRaw!==''?curRaw:invRaw),invN=Number(invRaw!==''?invRaw:curRaw);
+  if(!Number.isFinite(curN)||!Number.isFinite(invN)||curN<0||invN<0)throw new Error('Valores inválidos ou negativos');
+  const current=money(curN),invested=money(invN);
+  rec={...(old||{id:uid(),createdAt:stamp,history:[]}),name,institution:inst,category,sub,mode,invested,current,notes,updatedAt:td};
+  delete rec.qty;delete rec.avgPrice;delete rec.curPrice;
+ }else{
+  const qRaw=g('qty').trim(),aRaw=g('avgPrice').trim(),cRaw=g('curPrice').trim();
+  if(qRaw==='')throw new Error('Informe a quantidade');
+  if(aRaw==='')throw new Error('Informe o preço médio');
+  const qty=Number(qRaw),avg=Number(aRaw),cur=cRaw!==''?Number(cRaw):avg;
+  if(!(qty>=0)||!Number.isFinite(qty))throw new Error('Quantidade inválida');
+  if(!(avg>=0)||!Number.isFinite(avg)||!(cur>=0)||!Number.isFinite(cur))throw new Error('Preço inválido');
+  rec={...(old||{id:uid(),createdAt:stamp,history:[]}),name,institution:inst,category,sub,mode,qty,avgPrice:Math.round(avg*1e4)/1e4,curPrice:Math.round(cur*1e4)/1e4,notes,updatedAt:td};
+  delete rec.invested;delete rec.current;
+ }
+ const valNow=invValueC(rec)/100,appNow=invAppliedC(rec)/100;
+ rec.history=[...(rec.history||[]),{at:stamp,kind:old?'atualizacao':'criado',amount:valNow,balanceAfter:valNow}].slice(-50);
+ const link=!old&&f.elements.linkAcc&&f.elements.linkAcc.checked&&appNow>0;
+ let tx=null;
+ if(link){
+  const date=g('txDate')||td;chkDate(date,'Data do aporte');const acc=chkAcc(g('accountId'));
+  tx={id:uid(),type:'aporte_invest',description:`Aporte — ${name}`,amount:appNow,date,dueDate:date,paidDate:date,status:'pago',accountId:acc,investmentId:rec.id,notes};
+ }
+ await DB.run(tx?['investments','transactions']:['investments'],'readwrite',s=>{s.investments.put(rec);if(tx)s.transactions.put(tx)});
+ await load();
+}
+async function applyInvMov(f){
+ const g=k=>f.elements[k]?f.elements[k].value:'',x=S.inv.find(v=>v.id===g('id'));
+ if(!x)throw new Error('Ativo não encontrado');
+ const kind=g('kind')==='resgate'?'resgate':'aporte',date=g('date')||today(),notes=g('notes').trim(),link=!!(f.elements.linkAcc&&f.elements.linkAcc.checked);
+ chkDate(date,'Data da operação');
+ const rec={...x,updatedAt:today()},stamp=nowIso();
+ let opAmt=0,hist={at:stamp,kind,notes};
+ if(x.mode==='saldo'){
+  opAmt=money(g('amount'));if(!(opAmt>0))throw new Error('Informe um valor maior que zero');
+  const opC=cents(opAmt),curC=cents(x.current||0),invC=cents(x.invested||0);
+  if(kind==='aporte'){rec.current=(curC+opC)/100;rec.invested=(invC+opC)/100}
+  else{
+   if(opC>curC)throw new Error(`Resgate maior que o saldo atual (${brl(curC/100)})`);
+   rec.current=(curC-opC)/100;
+   rec.invested=curC>0?Math.round(invC*(curC-opC)/curC)/100:0;
+  }
+  hist.amount=opAmt;hist.balanceAfter=rec.current;
+ }else{
+  const q=Number(g('qty')),p=Number(g('price'));
+  if(!(q>0)||!Number.isFinite(q))throw new Error('Informe uma quantidade válida');
+  if(!(p>0)||!Number.isFinite(p))throw new Error('Informe um preço válido');
+  opAmt=money(q*p);
+  const oldQ=Number(x.qty)||0,oldAvg=Number(x.avgPrice)||0;
+  if(kind==='aporte'){
+   const nq=oldQ+q;
+   rec.qty=Math.round(nq*1e6)/1e6;
+   rec.avgPrice=nq>0?Math.round(((oldQ*oldAvg+q*p)/nq)*1e4)/1e4:p;
+   rec.curPrice=Math.round(p*1e4)/1e4;
+  }else{
+   if(q>oldQ+1e-9)throw new Error(`Quantidade maior que a posição atual (${fmtQ(oldQ)})`);
+   rec.qty=Math.max(0,Math.round((oldQ-q)*1e6)/1e6);
+   rec.curPrice=Math.round(p*1e4)/1e4;
+  }
+  hist.amount=opAmt;hist.qty=q;hist.price=p;hist.balanceAfter=invValueC(rec)/100;
+ }
+ let tx=null;
+ if(link){
+  const acc=chkAcc(g('accountId'));
+  tx={id:uid(),type:kind==='aporte'?'aporte_invest':'resgate_invest',description:`${kind==='aporte'?'Aporte':'Resgate'} — ${x.name}`,amount:opAmt,date,dueDate:date,paidDate:date,status:'pago',accountId:acc,investmentId:x.id,notes};
+  hist.txId=tx.id;
+ }
+ rec.history=[...(x.history||[]),hist].slice(-50);
+ await DB.run(tx?['investments','transactions']:['investments'],'readwrite',s=>{s.investments.put(rec);if(tx)s.transactions.put(tx)});
+ await load();
+}
+async function saveInvBatch(f){
+ const upd=[],td=today(),stamp=nowIso();
+ f.querySelectorAll('[data-i7b]').forEach(inp=>{
+  const x=S.inv.find(v=>v.id===inp.dataset.i7b);if(!x)return;
+  if(inp.value.trim()==='')return;const nv=Number(inp.value);if(!Number.isFinite(nv)||nv<0)throw new Error(`Valor inválido em "${x.name}"`);
+  if(x.mode==='saldo'){
+   const c=money(nv);if(cents(c)===cents(x.current))return;
+   upd.push({...x,current:c,updatedAt:td,history:[...(x.history||[]),{at:stamp,kind:'atualizacao',amount:c,balanceAfter:c}].slice(-50)});
+  }else{
+   const p=Math.round(nv*1e4)/1e4;if(p===x.curPrice)return;
+   const r={...x,curPrice:p,updatedAt:td};r.history=[...(x.history||[]),{at:stamp,kind:'atualizacao',price:p,balanceAfter:invValueC(r)/100}].slice(-50);
+   upd.push(r);
+  }
+ });
+ if(!upd.length)return 0;
+ await DB.putMany('investments',upd);await load();return upd.length;
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-act]');if(!el||!/^i7/.test(el.dataset.act))return;const D=el.dataset;
+ switch(D.act){
+  case 'i7tab':S.uiInv.tab=D.id;render();break;
+  case 'i7ch':S.uiInv.chart=D.id;render();break;
+  case 'i7inst':S.uiInv.inst=S.uiInv.inst===D.id?'all':D.id;render();break;
+  case 'i7new':formInvNew();break;
+  case 'i7edit':formInvNew(D.id);break;
+  case 'i7mov':formInvMov(D.id);break;
+  case 'i7batch':formInvBatch();break;
+  case 'i7del':{const x=S.inv.find(v=>v.id===D.id);if(x&&confirm(`Excluir o ativo "${x.name}"? Movimentações já registradas na conta bancária não serão alteradas.`))act(async()=>{await DB.del('investments',D.id);await load();render();toast('Ativo excluído')});break}
+ }
+});
+document.addEventListener('change',e=>{if(e.target.matches('[data-i7inst]')){S.uiInv.inst=e.target.value;render()}});
+document.addEventListener('submit',e=>{
+ const f=e.target.closest('form[data-i7]');if(!f)return;e.preventDefault();const kind=f.dataset.i7;
+ act(async()=>{
+  if(kind==='save'){await saveInvAsset(f);f.closest('dialog').close();render();toast('Ativo salvo')}
+  else if(kind==='mov'){await applyInvMov(f);f.closest('dialog').close();render();toast('Movimentação registrada')}
+  else if(kind==='batch'){const n=await saveInvBatch(f);f.closest('dialog').close();render();toast(n?`${n} ativo(s) atualizado(s)`:'Nenhuma alteração')}
+ });
+});
+
 /* ===== SINCRONIZAÇÃO COM SUPABASE (nuvem privada) =====
  O IndexedDB continua sendo a base local. Cada alteração marca "pendente" e é enviada automaticamente (debounce).
  Segurança: login por e-mail/senha (a senha NÃO é guardada); a chave abaixo é a "publishable" (pública por desenho) e as regras RLS
@@ -2550,7 +2866,7 @@ async function syFetch(path,o={}){
   return o.raw?r:(r.status===204?null:await r.json().catch(()=>null));
  }finally{clearTimeout(to)}
 }
-const syLocalEmpty=()=>!S.tx.length&&!S.cards.length&&!S.prod.length&&!S.fin.length&&!S.att.length&&S.accts.every(a=>!a.saldoInicial);
+const syLocalEmpty=()=>!S.tx.length&&!S.cards.length&&!S.prod.length&&!S.fin.length&&!S.inv.length&&!S.att.length&&S.accts.every(a=>!a.saldoInicial);
 async function sySnap(){
  const snap=await DB.run(DB.ST,'readonly',s=>DB.ST.map(n=>s[n].getAll())),data={};DB.ST.forEach((n,i)=>{data[n]=snap[i]});
  const blobs=new Map(data.attachmentBlobs.map(b=>[b.id,b.blob]));delete data.attachmentBlobs;return{data,blobs};
